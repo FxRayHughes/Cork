@@ -67231,6 +67231,38 @@
         }
       }
     },
+    "mise.tool.newer-installed-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already installed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装 %@"
+          }
+        }
+      }
+    },
+    "mise.tool.newer-installed.explanation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The newest version is downloaded but not in use. Switching writes it to the config file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新版本已经下载，但还没在使用。切换后会写入配置文件。"
+          }
+        }
+      }
+    },
     "mise.tool.not-active" : {
       "localizations" : {
         "en" : {

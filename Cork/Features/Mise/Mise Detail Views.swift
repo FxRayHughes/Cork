@@ -253,6 +253,32 @@ struct MiseToolDetailView: View
                 }
             }
 
+            if let newerVersion = tool.installedNewerVersion, !tool.hasAnyUpdate
+            {
+                Section("mise.tool.updates")
+                {
+                    HStack
+                    {
+                        VStack(alignment: .leading, spacing: 2)
+                        {
+                            Text("mise.tool.newer-installed-\(newerVersion.version)")
+                            Text("mise.tool.newer-installed.explanation")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Button("mise.action.activate")
+                        {
+                            Task { await miseManager.activate(tool, version: newerVersion) }
+                        }
+                        .disabled(miseManager.isRunningAction)
+                        .help(activateHelp)
+                    }
+                }
+            }
+
             if tool.hasAnyUpdate
             {
                 Section("mise.tool.updates")

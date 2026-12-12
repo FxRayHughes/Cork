@@ -123,16 +123,37 @@ struct MiseTool: Identifiable, Hashable, Sendable
         return !activeVersions.isEmpty
     }
 
+    func isInstalled(_ version: String) -> Bool
+    {
+        return versions.contains { $0.installed && $0.version == version }
+    }
+
+    /// A newer release that still has to be downloaded, inside the configured range
     var hasUpdateWithinRange: Bool
     {
         guard let rangeUpdate else { return false }
-        return rangeUpdate.current != rangeUpdate.latest
+        return rangeUpdate.current != rangeUpdate.latest && !isInstalled(rangeUpdate.latest)
     }
 
+    /// A newer release that still has to be downloaded, outside the configured range
     var hasUpdateOutsideRange: Bool
     {
         guard let bumpUpdate, bumpUpdate.bump != nil else { return false }
-        return bumpUpdate.latest != bumpUpdate.current && bumpUpdate.latest != rangeUpdate?.latest
+        return bumpUpdate.latest != bumpUpdate.current
+            && bumpUpdate.latest != rangeUpdate?.latest
+            && !isInstalled(bumpUpdate.latest)
+    }
+
+    /// The newest release is already downloaded but another version is in use.
+    /// Not an update — just offer to switch to it.
+    var installedNewerVersion: MiseInstalledVersion?
+    {
+        let candidates: [String] = [rangeUpdate?.latest, bumpUpdate?.latest].compactMap { $0 }
+
+        return candidates
+            .lazy
+            .compactMap { latest in self.versions.first { $0.installed && !$0.active && $0.version == latest } }
+            .first
     }
 
     var hasAnyUpdate: Bool
