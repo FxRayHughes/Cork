@@ -46,13 +46,13 @@ private final class MiseOutputAccumulator: @unchecked Sendable
 enum MiseCommandRunner
 {
     /// Run `mise` with the given arguments from the user's home directory, so the global config applies
-    /// - Parameter onOutput: Called with every chunk of stdout/stderr as it arrives
+    /// - Parameter onOutput: Called with every chunk of output as it arrives, and whether it came from stderr
     nonisolated
     static func run(
         executable: URL,
         arguments: [String],
         environment: [String: String],
-        onOutput: (@Sendable (String) -> Void)? = nil
+        onOutput: (@Sendable (String, Bool) -> Void)? = nil
     ) async -> MiseCommandResult
     {
         await withCheckedContinuation
@@ -75,7 +75,7 @@ enum MiseCommandRunner
             /// Both pipes have to reach EOF before the result is complete
             let pipesFinished: DispatchGroup = .init()
 
-            for (pipe, accumulator) in [(outputPipe, outputAccumulator), (errorPipe, errorAccumulator)]
+            for (pipe, accumulator, isError) in [(outputPipe, outputAccumulator, false), (errorPipe, errorAccumulator, true)]
             {
                 pipesFinished.enter()
 
@@ -90,7 +90,7 @@ enum MiseCommandRunner
                     }
 
                     accumulator.append(chunk)
-                    onOutput?(String(decoding: chunk, as: UTF8.self))
+                    onOutput?(String(decoding: chunk, as: UTF8.self), isError)
                 }
             }
 

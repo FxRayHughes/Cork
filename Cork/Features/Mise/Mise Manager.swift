@@ -34,7 +34,10 @@ final class MiseManager
     private(set) var runningActionTitle: String?
     private(set) var lastActionTitle: String?
     private(set) var lastActionFailed: Bool = false
-    private(set) var actionLog: String = ""
+    private(set) var lastActionCommand: String = ""
+    private(set) var actionOutput: MiseOutputParser = .init()
+    private(set) var actionStartedAt: Date?
+    private(set) var actionFinishedAt: Date?
     var isShowingActionLog: Bool = false
 
     var isRunningAction: Bool
@@ -200,12 +203,15 @@ final class MiseManager
         runningActionTitle = title
         lastActionTitle = title
         lastActionFailed = false
-        actionLog = "$ mise \(arguments.joined(separator: " "))\n"
+        lastActionCommand = "mise \(arguments.joined(separator: " "))"
+        actionOutput = .init()
+        actionStartedAt = .now
+        actionFinishedAt = nil
         isShowingActionLog = true
 
         let environment: [String: String] = await MiseEnvironment.build()
 
-        let (outputStream, outputContinuation): (AsyncStream<String>, AsyncStream<String>.Continuation) = AsyncStream<String>.makeStream()
+        let (outputStream, outputContinuation): (AsyncStream<(String, Bool)>, AsyncStream<(String, Bool)>.Continuation) = AsyncStream<(String, Bool)>.makeStream()
 
         let runTask: Task<MiseCommandResult, Never> = Task.detached
         {
@@ -213,24 +219,28 @@ final class MiseManager
                 executable: executable,
                 arguments: arguments,
                 environment: environment,
-                onOutput: { outputContinuation.yield($0) }
+                onOutput: { chunk, isError in outputContinuation.yield((chunk, isError)) }
             )
             outputContinuation.finish()
             return result
         }
 
-        for await chunk in outputStream
+        for await (chunk, isError) in outputStream
         {
-            actionLog += chunk
+            actionOutput.consume(chunk, isError: isError)
         }
 
         let result: MiseCommandResult = await runTask.value
 
-        lastActionFailed = !result.succeeded
-        actionLog += result.succeeded
-            ? "\n✓ \(String(localized: "mise.log.succeeded"))\n"
-            : "\n✗ \(String(localized: "mise.log.failed")) (exit \(result.exitCode))\n"
+        actionOutput.finish()
 
+        if !result.succeeded
+        {
+            actionOutput.note("exit \(result.exitCode)")
+        }
+
+        lastActionFailed = !result.succeeded
+        actionFinishedAt = .now
         runningActionTitle = nil
 
         await load()
