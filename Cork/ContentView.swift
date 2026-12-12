@@ -89,6 +89,17 @@ struct ContentView: View, Sendable
         .help("navigation.manage-services.help")
     }
 
+    @ViewBuilder private var manageMiseButton: some View
+    {
+        Button
+        {
+            self.openWindow(id: .miseWindowID)
+        } label: {
+            Label("mise.menu.open-window", systemImage: "hammer")
+        }
+        .help("mise.menu.open-window.help")
+    }
+
     // MARK: - The main view
 
     var body: some View
@@ -146,6 +157,11 @@ struct ContentView: View, Sendable
                     self.manageServicesButton
                 }
                 .defaultCustomization(.hidden)
+
+                ToolbarItem(id: "manageMise", placement: .primaryAction)
+                {
+                    self.manageMiseButton
+                }
             }
         }
         .navigationTitle("app-name")

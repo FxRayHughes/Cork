@@ -1,0 +1,238 @@
+//
+//  Mise Manager.swift
+//  Cork
+//
+//  Loads mise tools and runs mise actions for the mise window.
+//
+
+import AppKit
+import CorkShared
+import Foundation
+import SwiftUI
+
+@Observable @MainActor
+final class MiseManager
+{
+    enum LoadingState: Equatable
+    {
+        case idle
+        case loading
+        case loaded
+        case miseNotFound
+        case failed(reason: String)
+    }
+
+    private(set) var state: LoadingState = .idle
+    private(set) var tools: [MiseTool] = .init()
+    private(set) var miseExecutable: URL?
+    private(set) var miseVersion: String?
+    private(set) var isRefreshing: Bool = false
+    private(set) var updateCheckFailed: Bool = false
+
+    // MARK: - Running actions
+
+    private(set) var runningActionTitle: String?
+    private(set) var lastActionTitle: String?
+    private(set) var lastActionFailed: Bool = false
+    private(set) var actionLog: String = ""
+    var isShowingActionLog: Bool = false
+
+    var isRunningAction: Bool
+    {
+        return runningActionTitle != nil
+    }
+
+    var updatableTools: [MiseTool]
+    {
+        return tools.filter(\.hasAnyUpdate)
+    }
+
+    var globalConfigURL: URL
+    {
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/mise/config.toml")
+    }
+
+    // MARK: - Loading
+
+    func load() async
+    {
+        if tools.isEmpty
+        {
+            state = .loading
+        }
+
+        isRefreshing = true
+
+        defer
+        {
+            isRefreshing = false
+        }
+
+        let environment: [String: String] = await MiseEnvironment.build()
+
+        guard let executable = MiseEnvironment.locateExecutable(environment: environment)
+        else
+        {
+            AppConstants.shared.logger.error("Could not find the mise executable")
+            state = .miseNotFound
+            return
+        }
+
+        miseExecutable = executable
+
+        async let listResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["ls", "--json"], environment: environment)
+        async let rangeResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--json"], environment: environment)
+        async let bumpResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--bump", "--json"], environment: environment)
+        async let versionResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["--version"], environment: environment)
+
+        let list: MiseCommandResult = await listResult
+        let range: MiseCommandResult = await rangeResult
+        let bump: MiseCommandResult = await bumpResult
+        let version: MiseCommandResult = await versionResult
+
+        miseVersion = version.standardOutput
+            .split(separator: " ")
+            .first
+            .map(String.init)
+
+        let decoder: JSONDecoder = .init()
+
+        guard list.succeeded,
+              let installedTools = try? decoder.decode([String: [MiseInstalledVersion]].self, from: Data(list.standardOutput.utf8))
+        else
+        {
+            let reason: String = list.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
+            AppConstants.shared.logger.error("Failed to load mise tools: \(reason, privacy: .public)")
+            state = .failed(reason: reason.isEmpty ? list.standardOutput : reason)
+            return
+        }
+
+        let rangeUpdates: [String: MiseOutdatedInfo]? = try? decoder.decode([String: MiseOutdatedInfo].self, from: Data(range.standardOutput.utf8))
+        let bumpUpdates: [String: MiseOutdatedInfo]? = try? decoder.decode([String: MiseOutdatedInfo].self, from: Data(bump.standardOutput.utf8))
+
+        updateCheckFailed = rangeUpdates == nil
+
+        if updateCheckFailed
+        {
+            AppConstants.shared.logger.warning("mise outdated failed: \(range.standardError, privacy: .public)")
+        }
+
+        tools = installedTools
+            .map
+            { name, versions in
+                MiseTool(
+                    name: name,
+                    versions: versions.sorted
+                    { first, second in
+                        if first.active != second.active
+                        {
+                            return first.active
+                        }
+                        return first.version.localizedStandardCompare(second.version) == .orderedDescending
+                    },
+                    rangeUpdate: rangeUpdates?[name],
+                    bumpUpdate: bumpUpdates?[name]
+                )
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+        state = .loaded
+    }
+
+    // MARK: - Actions
+
+    func upgrade(_ tool: MiseTool, bump: Bool) async
+    {
+        let title: String = bump
+            ? String(localized: "mise.task.upgrade-bump-\(tool.displayName)")
+            : String(localized: "mise.task.upgrade-\(tool.displayName)")
+
+        await runAction(title: title, arguments: bump ? ["upgrade", "--bump", tool.name] : ["upgrade", tool.name])
+    }
+
+    func upgradeAll() async
+    {
+        await runAction(title: String(localized: "mise.task.upgrade-all"), arguments: ["upgrade"])
+    }
+
+    func install(_ tool: MiseTool, version: MiseInstalledVersion) async
+    {
+        await runAction(
+            title: String(localized: "mise.task.install-\("\(tool.displayName)@\(version.version)")"),
+            arguments: ["install", "\(tool.name)@\(version.version)"]
+        )
+    }
+
+    func uninstall(toolName: String, version: String) async
+    {
+        await runAction(
+            title: String(localized: "mise.task.uninstall-\("\(toolName)@\(version)")"),
+            arguments: ["uninstall", "\(toolName)@\(version)"]
+        )
+    }
+
+    func prune() async
+    {
+        await runAction(title: String(localized: "mise.task.prune"), arguments: ["prune", "--yes"])
+    }
+
+    func revealInFinder(_ version: MiseInstalledVersion)
+    {
+        guard !version.installPath.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: version.installPath)])
+    }
+
+    func openConfig(at path: String?)
+    {
+        let configURL: URL = path.map { URL(fileURLWithPath: $0) } ?? globalConfigURL
+        NSWorkspace.shared.open(configURL)
+    }
+
+    private func runAction(title: String, arguments: [String]) async
+    {
+        guard !isRunningAction, let executable = miseExecutable
+        else
+        {
+            return
+        }
+
+        runningActionTitle = title
+        lastActionTitle = title
+        lastActionFailed = false
+        actionLog = "$ mise \(arguments.joined(separator: " "))\n"
+        isShowingActionLog = true
+
+        let environment: [String: String] = await MiseEnvironment.build()
+
+        let (outputStream, outputContinuation): (AsyncStream<String>, AsyncStream<String>.Continuation) = AsyncStream<String>.makeStream()
+
+        let runTask: Task<MiseCommandResult, Never> = Task.detached
+        {
+            let result: MiseCommandResult = await MiseCommandRunner.run(
+                executable: executable,
+                arguments: arguments,
+                environment: environment,
+                onOutput: { outputContinuation.yield($0) }
+            )
+            outputContinuation.finish()
+            return result
+        }
+
+        for await chunk in outputStream
+        {
+            actionLog += chunk
+        }
+
+        let result: MiseCommandResult = await runTask.value
+
+        lastActionFailed = !result.succeeded
+        actionLog += result.succeeded
+            ? "\n✓ \(String(localized: "mise.log.succeeded"))\n"
+            : "\n✗ \(String(localized: "mise.log.failed")) (exit \(result.exitCode))\n"
+
+        runningActionTitle = nil
+
+        await load()
+    }
+}

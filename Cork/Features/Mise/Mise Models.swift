@@ -1,0 +1,154 @@
+//
+//  Mise Models.swift
+//  Cork
+//
+//  Decodes the JSON that `mise ls --json` and `mise outdated --json` print.
+//
+
+import Foundation
+
+/// Where a tool request came from, e.g. `~/.config/mise/config.toml`
+struct MiseSource: Decodable, Hashable, Sendable
+{
+    let type: String
+    let path: String
+}
+
+/// One entry of `mise ls --json`
+struct MiseInstalledVersion: Decodable, Hashable, Sendable, Identifiable
+{
+    let version: String
+    let requestedVersion: String?
+    let installPath: String
+    let source: MiseSource?
+    let installed: Bool
+    let active: Bool
+    let symlinkedTo: String?
+
+    var id: String
+    {
+        return "\(version)|\(installPath)"
+    }
+
+    enum CodingKeys: String, CodingKey
+    {
+        case version
+        case requestedVersion = "requested_version"
+        case installPath = "install_path"
+        case source
+        case installed
+        case active
+        case symlinkedTo = "symlinked_to"
+    }
+
+    init(from decoder: any Decoder) throws
+    {
+        let container: KeyedDecodingContainer<CodingKeys> = try decoder.container(keyedBy: CodingKeys.self)
+
+        self.version = try container.decode(String.self, forKey: .version)
+        self.requestedVersion = try container.decodeIfPresent(String.self, forKey: .requestedVersion)
+        self.installPath = try container.decodeIfPresent(String.self, forKey: .installPath) ?? ""
+        self.source = try container.decodeIfPresent(MiseSource.self, forKey: .source)
+        self.installed = try container.decodeIfPresent(Bool.self, forKey: .installed) ?? true
+        self.active = try container.decodeIfPresent(Bool.self, forKey: .active) ?? false
+        self.symlinkedTo = try container.decodeIfPresent(String.self, forKey: .symlinkedTo)
+    }
+}
+
+/// One entry of `mise outdated --json`
+struct MiseOutdatedInfo: Decodable, Hashable, Sendable
+{
+    let name: String
+    let requested: String?
+    let current: String?
+    /// The new request `mise upgrade --bump` would write, when the newest release is outside the configured range
+    let bump: String?
+    let latest: String
+    let source: MiseSource?
+    let releaseURL: String?
+
+    enum CodingKeys: String, CodingKey
+    {
+        case name
+        case requested
+        case current
+        case bump
+        case latest
+        case source
+        case releaseURL = "release_url"
+    }
+}
+
+struct MiseTool: Identifiable, Hashable, Sendable
+{
+    /// Full mise name, e.g. `node` or `npm:@anthropic-ai/claude-code`
+    let name: String
+    let versions: [MiseInstalledVersion]
+    /// Newest release inside the configured range (`mise outdated`)
+    let rangeUpdate: MiseOutdatedInfo?
+    /// Newest release overall (`mise outdated --bump`)
+    let bumpUpdate: MiseOutdatedInfo?
+
+    var id: String
+    {
+        return name
+    }
+
+    /// `npm:@anthropic-ai/claude-code` -> `npm`; core tools have no backend prefix
+    var backend: String?
+    {
+        guard let separatorIndex = name.firstIndex(of: ":") else { return nil }
+        return String(name[..<separatorIndex])
+    }
+
+    var displayName: String
+    {
+        guard let separatorIndex = name.firstIndex(of: ":") else { return name }
+        return String(name[name.index(after: separatorIndex)...])
+    }
+
+    var activeVersions: [MiseInstalledVersion]
+    {
+        return versions.filter(\.active)
+    }
+
+    var isActive: Bool
+    {
+        return !activeVersions.isEmpty
+    }
+
+    var hasUpdateWithinRange: Bool
+    {
+        guard let rangeUpdate else { return false }
+        return rangeUpdate.current != rangeUpdate.latest
+    }
+
+    var hasUpdateOutsideRange: Bool
+    {
+        guard let bumpUpdate, bumpUpdate.bump != nil else { return false }
+        return bumpUpdate.latest != bumpUpdate.current && bumpUpdate.latest != rangeUpdate?.latest
+    }
+
+    var hasAnyUpdate: Bool
+    {
+        return hasUpdateWithinRange || hasUpdateOutsideRange
+    }
+
+    var iconName: String
+    {
+        switch backend
+        {
+        case "npm": return "shippingbox"
+        case "cargo": return "gearshape.2"
+        case "pipx", "uv": return "terminal"
+        case "go": return "chevron.left.forwardslash.chevron.right"
+        case "github", "ubi", "aqua", "http": return "arrow.down.circle"
+        default: return "hammer"
+        }
+    }
+}
+
+extension String
+{
+    static let miseWindowID: String = "mise"
+}
