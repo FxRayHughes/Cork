@@ -66063,6 +66063,38 @@
         }
       }
     },
+    "mise.action.activate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设为使用中"
+          }
+        }
+      }
+    },
+    "mise.action.activate.help-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this version. Writes it to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到这个版本，会写入 %@"
+          }
+        }
+      }
+    },
     "mise.action.install" : {
       "localizations" : {
         "en" : {
@@ -66395,6 +66427,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有超出配置版本范围的新版本"
+          }
+        }
+      }
+    },
+    "mise.downloads.mirror-list" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mirrors"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "镜像列表"
+          }
+        }
+      }
+    },
+    "mise.downloads.mirror-list.footnote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go mirrors have no checksum files, so the checksum is still fetched from dl.google.com. Other tools (Java, GitHub releases…) have no mirror and use the proxy."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go 镜像不提供校验文件，校验值仍从 dl.google.com 获取。其他工具（Java、GitHub 发布包等）没有镜像，走代理。"
+          }
+        }
+      }
+    },
+    "mise.downloads.no-proxy-detected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No system proxy is configured"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有检测到系统代理"
+          }
+        }
+      }
+    },
+    "mise.downloads.order" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order: mirror (direct) → system proxy → direct connection."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顺序：镜像（直连）→ 系统代理 → 直接下载。"
+          }
+        }
+      }
+    },
+    "mise.downloads.proxy-detected-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@"
+          }
+        }
+      }
+    },
+    "mise.downloads.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载方式"
+          }
+        }
+      }
+    },
+    "mise.downloads.use-mirrors" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use domestic mirrors"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用国内镜像"
+          }
+        }
+      }
+    },
+    "mise.downloads.use-mirrors.explanation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node.js, npm, PyPI, Rust and Go download from mirrors directly, without the proxy."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node.js、npm、PyPI、Rust 和 Go 从镜像直接下载，不经过代理。"
+          }
+        }
+      }
+    },
+    "mise.downloads.use-proxy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use system proxy for everything else"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其余下载走系统代理"
           }
         }
       }
@@ -66859,6 +67035,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在卸载 %@"
+          }
+        }
+      }
+    },
+    "mise.task.activate-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switching to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在切换到 %@"
           }
         }
       }

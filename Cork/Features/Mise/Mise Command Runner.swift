@@ -130,27 +130,13 @@ enum MiseCommandRunner
 
 enum MiseEnvironment
 {
-    /// The user's login-shell environment, plus proxy settings mise understands and no interactive prompts
+    /// The user's login-shell environment, with mirror/proxy routing applied and no interactive prompts
     @MainActor
     static func build() async -> [String: String]
     {
         var environment: [String: String] = await (try? Container.shared.shellManager.resolve().combinedEnvironmentDictionary()) ?? ProcessInfo.processInfo.environment
 
-        /// Cork sets `ALL_PROXY` as `host:port` for Homebrew. mise needs a URL with a scheme, so translate it.
-        if let allProxy = environment["ALL_PROXY"], !allProxy.contains("://")
-        {
-            environment.removeValue(forKey: "ALL_PROXY")
-        }
-
-        if let proxySettings = AppConstants.shared.proxySettings
-        {
-            let proxyURL: String = "http://\(proxySettings.host):\(proxySettings.port)"
-
-            for key in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"] where environment[key] == nil
-            {
-                environment[key] = proxyURL
-            }
-        }
+        _ = MiseDownloadRoutes.apply(to: &environment)
 
         environment["MISE_YES"] = "1"
         environment["NO_COLOR"] = "1"

@@ -92,6 +92,8 @@ struct MiseOverviewView: View
                 }
             }
 
+            MiseDownloadSettingsSection()
+
             Section("mise.overview.maintenance")
             {
                 HStack
@@ -187,7 +189,14 @@ struct MiseToolDetailView: View
 
     private var configSource: MiseSource?
     {
-        return tool.activeVersions.first?.source ?? tool.rangeUpdate?.source
+        return tool.configSource
+    }
+
+    /// Tooltip that names the file the new version will be written to
+    private var activateHelp: String
+    {
+        let path: String = configSource?.path ?? miseManager.globalConfigURL.path
+        return String(localized: "mise.action.activate.help-\(path.abbreviatingHomeDirectory)")
     }
 
     var body: some View
@@ -383,6 +392,17 @@ struct MiseToolDetailView: View
             }
             else
             {
+                if !version.active
+                {
+                    Button("mise.action.activate")
+                    {
+                        Task { await miseManager.activate(tool, version: version) }
+                    }
+                    .controlSize(.small)
+                    .disabled(miseManager.isRunningAction)
+                    .help(activateHelp)
+                }
+
                 Button
                 {
                     miseManager.revealInFinder(version)

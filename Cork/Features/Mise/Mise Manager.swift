@@ -7,6 +7,8 @@
 
 import AppKit
 import CorkShared
+import CorkTerminalFunctions
+import FactoryKit
 import Foundation
 import SwiftUI
 
@@ -178,6 +180,36 @@ final class MiseManager
     func prune() async
     {
         await runAction(title: String(localized: "mise.task.prune"), arguments: ["prune", "--yes"])
+    }
+
+    /// Make this version the one in use, by writing it into the config file the tool is already set in
+    /// (or the global config when the tool is not configured anywhere yet)
+    func activate(_ tool: MiseTool, version: MiseInstalledVersion) async
+    {
+        var arguments: [String] = ["use"]
+
+        if let configPath = tool.configSource?.path, configPath != globalConfigURL.path
+        {
+            arguments += ["--path", configPath]
+        }
+        else
+        {
+            arguments += ["--global"]
+        }
+
+        arguments.append("\(tool.name)@\(version.version)")
+
+        await runAction(
+            title: String(localized: "mise.task.activate-\("\(tool.displayName)@\(version.version)")"),
+            arguments: arguments
+        )
+    }
+
+    /// Mirror and proxy routing, for the overview
+    func downloadRouteSummary() async -> MiseDownloadRoutes.Summary
+    {
+        var environment: [String: String] = await (try? Container.shared.shellManager.resolve().combinedEnvironmentDictionary()) ?? ProcessInfo.processInfo.environment
+        return MiseDownloadRoutes.apply(to: &environment)
     }
 
     func revealInFinder(_ version: MiseInstalledVersion)

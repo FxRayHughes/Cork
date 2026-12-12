@@ -112,6 +112,12 @@ struct MiseTool: Identifiable, Hashable, Sendable
         return versions.filter(\.active)
     }
 
+    /// Config file that sets this tool's version, if any
+    var configSource: MiseSource?
+    {
+        return activeVersions.first?.source ?? rangeUpdate?.source ?? versions.compactMap(\.source).first
+    }
+
     var isActive: Bool
     {
         return !activeVersions.isEmpty
