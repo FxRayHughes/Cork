@@ -110894,6 +110894,38 @@
         }
       }
     },
+    "start-page.refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新"
+          }
+        }
+      }
+    },
+    "start-page.refresh.help" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload installed packages, taps, adoptable apps and updates"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新加载已安装的软件包、Tap、可接管的应用和可用更新"
+          }
+        }
+      }
+    },
     "start-page.section.issues.title" : {
       "localizations" : {
         "cs" : {
