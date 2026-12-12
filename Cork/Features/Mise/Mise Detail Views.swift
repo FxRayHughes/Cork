@@ -394,13 +394,16 @@ struct MiseToolDetailView: View
             {
                 if !version.active
                 {
-                    Button("mise.action.activate")
+                    Button
                     {
                         Task { await miseManager.activate(tool, version: version) }
+                    } label: {
+                        Image(systemName: "checkmark.circle")
                     }
-                    .controlSize(.small)
+                    .buttonStyle(.borderless)
                     .disabled(miseManager.isRunningAction)
                     .help(activateHelp)
+                    .accessibilityLabel("mise.action.activate")
                 }
 
                 Button
