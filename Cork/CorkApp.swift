@@ -265,6 +265,17 @@ struct CorkApp: App
                     servicesMenuBarSection
                 }
 
+                CommandMenu("mise.menu.title")
+                {
+                    Button
+                    {
+                        openWindow(id: .miseWindowID)
+                    } label: {
+                        Label("mise.menu.open-window", systemImage: "hammer")
+                    }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                }
+
                 CommandMenu("navigation.menu.maintenance")
                 {
                     maintenanceMenuBarSection
@@ -287,6 +298,14 @@ struct CorkApp: App
                 .preferredColorScheme(appearance.setting)
         }
         .windowToolbarStyle(.unifiedCompact)
+
+        Window("mise.window.title", id: .miseWindowID)
+        {
+            MiseWindowView()
+                .preferredColorScheme(appearance.setting)
+        }
+        .windowToolbarStyle(.unifiedCompact)
+        .defaultSize(width: 900, height: 600)
 
         Window("window.about", id: .aboutWindowID)
         {

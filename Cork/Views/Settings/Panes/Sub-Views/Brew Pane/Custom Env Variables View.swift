@@ -253,6 +253,7 @@ struct CustomEnvVariablesView: View
                 }
 
             }
+            .betterDisclosureGroupStyle()
         }
     }
 }

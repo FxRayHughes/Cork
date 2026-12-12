@@ -44,6 +44,8 @@ struct StartPage: View
 
     @State private var dragOver: Bool = false
 
+    @State private var isRefreshing: Bool = false
+
     var startPageStage: StartPageStage
     {
         if brewPackagesTracker.isBeingLoaded || tapTracker.isBeingLoaded
@@ -120,6 +122,32 @@ struct StartPage: View
                             Text("start-page.status")
                                 .font(.title)
                                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                            Button
+                            {
+                                Task
+                                {
+                                    await refreshEverything()
+                                }
+                            } label: {
+                                HStack(spacing: 5)
+                                {
+                                    if isRefreshing
+                                    {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                    else
+                                    {
+                                        Image(systemName: "arrow.clockwise")
+                                    }
+
+                                    Text("start-page.refresh")
+                                }
+                            }
+                            .disabled(isRefreshing)
+                            .help("start-page.refresh.help")
+                            .keyboardShortcut("r", modifiers: .command)
 
                             /*
                              Button
@@ -267,6 +295,69 @@ struct StartPage: View
         .animation(appState.enableExtraAnimations ? .interpolatingSpring : .none, value: startPageStage)
     }
     
+    /// Reload everything the start page shows, ignoring the "already loaded" shortcuts
+    /// - Installed Formulae and Casks are re-read from disk
+    /// - Taps are re-read
+    /// - Adoptable apps are recomputed against the fresh Cask list
+    /// - Cached downloads are recalculated
+    /// - A new outdated-package check is started
+    private func refreshEverything() async
+    {
+        guard !isRefreshing
+        else
+        {
+            return
+        }
+
+        isRefreshing = true
+
+        defer
+        {
+            isRefreshing = false
+        }
+
+        AppConstants.shared.logger.info("Manual start page refresh requested")
+
+        async let reloadedFormulae: BrewPackages? = await brewPackagesTracker.loadInstalledPackages(packageTypeToLoad: .formula, appState: appState)
+        async let reloadedCasks: BrewPackages? = await brewPackagesTracker.loadInstalledPackages(packageTypeToLoad: .cask, appState: appState)
+
+        if let reloadedFormulae = await reloadedFormulae
+        {
+            brewPackagesTracker.installedFormulae = reloadedFormulae
+        }
+
+        if let reloadedCasks = await reloadedCasks
+        {
+            brewPackagesTracker.installedCasks = reloadedCasks
+        }
+
+        do throws(TapLoadingError)
+        {
+            tapTracker.addedTaps = try await tapTracker.loadUpTappedTaps()
+            appState.failedWhileLoadingTaps = false
+        }
+        catch let tapLoadingError
+        {
+            AppConstants.shared.logger.error("Failed while refreshing taps: \(tapLoadingError.localizedDescription)")
+        }
+
+        if allowMassPackageAdoption
+        {
+            do
+            {
+                brewPackagesTracker.adoptableApps = try await brewPackagesTracker.getAdoptableCasks(cacheUsePolicy: .useCachedData)
+            }
+            catch let adoptablePackagesLoadingError
+            {
+                AppConstants.shared.logger.error("Failed to refresh adoptable casks: \(adoptablePackagesLoadingError)")
+            }
+        }
+
+        await cachedDownloadsTracker.loadCachedDownloadedPackages(brewPackagesTracker: brewPackagesTracker)
+
+        outdatedPackagesTracker.checkForUpdates()
+    }
+
     /// Wrapper for function that gets adoptable packages, including necessary condition checking
     private func getAdoptablePackages() async
     {

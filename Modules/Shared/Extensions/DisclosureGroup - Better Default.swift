@@ -87,10 +87,52 @@ struct BetterDefault: DisclosureGroupStyle
     }
 }
 
+/// Disclosure group whose whole label row (chevron, text and the empty space after it) toggles it,
+/// instead of only the small chevron
+public struct ClickableLabelDisclosureGroupStyle: DisclosureGroupStyle
+{
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View
+    {
+        VStack(alignment: .leading, spacing: 6)
+        {
+            Button
+            {
+                withAnimation(.smooth(duration: 0.2))
+                {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(alignment: .center, spacing: 6)
+                {
+                    BetterDisclosureGroupChevron(configuration: configuration)
+                        .frame(width: 10)
+
+                    configuration.label
+
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(Text(configuration.isExpanded ? "expanded" : "collapsed"))
+
+            if configuration.isExpanded
+            {
+                configuration.content
+                    .padding(.leading, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
 public struct BetterDisclosureGroupApplicationModifier: ViewModifier
 {
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion: Bool
-    
+
     @Default(.enableExtraAnimations) var enableExtraAnimations: Bool
 
     public func body(content: Content) -> some View
@@ -105,11 +147,12 @@ public struct BetterDisclosureGroupApplicationModifier: ViewModifier
                 .allAnimationsDisabled()
         }
     }
-    
+
     @ViewBuilder
     private func disclosureGroupContent(content: Content) -> some View
     {
         content
+            .disclosureGroupStyle(ClickableLabelDisclosureGroupStyle())
         
         // TODO: Re-enable this once I get the bugs fixed
         /*
