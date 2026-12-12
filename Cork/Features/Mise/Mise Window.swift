@@ -13,6 +13,8 @@ struct MiseWindowView: View
     @State private var selectedToolName: String?
     @State private var searchText: String = ""
 
+    @Environment(\.controlActiveState) private var controlActiveState: ControlActiveState
+
     private var filteredTools: [MiseTool]
     {
         guard !searchText.isEmpty else { return miseManager.tools }
@@ -119,6 +121,13 @@ struct MiseWindowView: View
         .task
         {
             await miseManager.load()
+        }
+        .onChange(of: controlActiveState)
+        { _, newState in
+            if newState == .key
+            {
+                Task { await miseManager.reloadIfStale() }
+            }
         }
     }
 

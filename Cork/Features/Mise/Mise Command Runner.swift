@@ -97,8 +97,22 @@ enum MiseCommandRunner
             process.terminationHandler = { finishedProcess in
                 let exitCode: Int32 = finishedProcess.terminationStatus
 
-                pipesFinished.notify(queue: .global())
+                /// The read ends normally reach EOF right after exit. When several processes start
+                /// at the same time, a write end can leak into a sibling and keep the pipe open,
+                /// so do not wait for EOF forever.
+                DispatchQueue.global().async
                 {
+                    if pipesFinished.wait(timeout: .now() + 2) == .timedOut
+                    {
+                        AppConstants.shared.logger.warning("mise output pipes did not reach EOF after exit; finishing with what was read")
+
+                        outputPipe.fileHandleForReading.readabilityHandler = nil
+                        errorPipe.fileHandleForReading.readabilityHandler = nil
+                    }
+
+                    try? outputPipe.fileHandleForReading.close()
+                    try? errorPipe.fileHandleForReading.close()
+
                     continuation.resume(
                         returning: .init(
                             exitCode: exitCode,
@@ -112,6 +126,10 @@ enum MiseCommandRunner
             do
             {
                 try process.run()
+
+                /// The child has its own copies now. Keeping ours open means the read ends never see EOF.
+                try? outputPipe.fileHandleForWriting.close()
+                try? errorPipe.fileHandleForWriting.close()
             }
             catch let launchError
             {

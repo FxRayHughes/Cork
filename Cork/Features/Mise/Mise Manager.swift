@@ -31,6 +31,27 @@ final class MiseManager
     private(set) var isRefreshing: Bool = false
     private(set) var updateCheckFailed: Bool = false
 
+    /// When tools were last read from mise
+    private var lastLoadedAt: Date?
+
+    /// Reload when the window comes back to the front, so changes made in a terminal
+    /// (upgrades, `mise use`, uninstalls) show up without pressing Refresh
+    func reloadIfStale(olderThan interval: TimeInterval = 5) async
+    {
+        guard !isRefreshing, !isRunningAction
+        else
+        {
+            return
+        }
+
+        if let lastLoadedAt, Date.now.timeIntervalSince(lastLoadedAt) < interval
+        {
+            return
+        }
+
+        await load()
+    }
+
     // MARK: - Running actions
 
     private(set) var runningActionTitle: String?
@@ -62,6 +83,8 @@ final class MiseManager
 
     func load() async
     {
+        lastLoadedAt = .now
+
         if tools.isEmpty
         {
             state = .loading
@@ -86,15 +109,12 @@ final class MiseManager
 
         miseExecutable = executable
 
-        async let listResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["ls", "--json"], environment: environment)
-        async let rangeResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--json"], environment: environment)
-        async let bumpResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--bump", "--json"], environment: environment)
-        async let versionResult: MiseCommandResult = MiseCommandRunner.run(executable: executable, arguments: ["--version"], environment: environment)
-
-        let list: MiseCommandResult = await listResult
-        let range: MiseCommandResult = await rangeResult
-        let bump: MiseCommandResult = await bumpResult
-        let version: MiseCommandResult = await versionResult
+        /// Run one at a time: each takes a few milliseconds, and launching them in parallel
+        /// lets one child inherit another's pipe, which can keep that pipe from closing
+        let list: MiseCommandResult = await MiseCommandRunner.run(executable: executable, arguments: ["ls", "--json"], environment: environment)
+        let range: MiseCommandResult = await MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--json"], environment: environment)
+        let bump: MiseCommandResult = await MiseCommandRunner.run(executable: executable, arguments: ["outdated", "--bump", "--json"], environment: environment)
+        let version: MiseCommandResult = await MiseCommandRunner.run(executable: executable, arguments: ["--version"], environment: environment)
 
         miseVersion = version.standardOutput
             .split(separator: " ")
