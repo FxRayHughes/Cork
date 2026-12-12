@@ -49,6 +49,7 @@ struct LiveTerminalOutputView: View
                 }
                 // }
             }
+            .betterDisclosureGroupStyle()
             .onAppear
             { /// This has to be here so that the real-time output dropdown can be open according to user preference, while, at the same time, enabling the user to open/close the dropdown without also changing their preference in the process
                 isRealTimeTerminalOutputExpanded = openRealTimeTerminalOutputByDefault

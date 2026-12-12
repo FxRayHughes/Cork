@@ -91,6 +91,7 @@ struct OutdatedPackagesList: View
             } label: {
                 Text("start-page.updates.list")
             }
+            .betterDisclosureGroupStyle()
         }
         .onAppear
         {

@@ -28,7 +28,7 @@ public struct NoPadding: DisclosureGroupStyle
 
                 configuration.label
 
-                Spacer()
+                Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
         }

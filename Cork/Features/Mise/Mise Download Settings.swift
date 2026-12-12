@@ -60,6 +60,7 @@ struct MiseDownloadSettingsSection: View
             } label: {
                 Text("mise.downloads.mirror-list")
             }
+            .betterDisclosureGroupStyle()
             .disabled(!useMirrors)
         } header: {
             Text("mise.downloads.title")

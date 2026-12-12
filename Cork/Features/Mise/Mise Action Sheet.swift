@@ -40,6 +40,7 @@ struct MiseActionLogSheet: View
                 Text("mise.log.details")
                     .foregroundStyle(.secondary)
             }
+            .betterDisclosureGroupStyle()
 
             HStack
             {
