@@ -178,4 +178,57 @@ struct MiseTool: Identifiable, Hashable, Sendable
 extension String
 {
     static let miseWindowID: String = "mise"
+    static let npmWindowID: String = "npm"
+}
+
+enum MiseScope
+{
+    case mise, npm
+
+    init(toolName: String)
+    {
+        self = toolName.hasPrefix("npm:") ? .npm : .mise
+    }
+}
+
+struct MiseRegistryEntry: Decodable, Identifiable
+{
+    let short: String
+    let backends: [String]
+    let aliases: [String]?
+    let description: String?
+
+    var id: String { short }
+    var displayName: String { String(short.trimmingPrefix("npm:")) }
+
+    static func npmPackage(_ input: String) -> Self?
+    {
+        let name: String = String(input.trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("npm:"))
+        guard name.utf8.count <= 214,
+              name.wholeMatch(of: /(?:@[a-zA-Z0-9~-][a-zA-Z0-9_.~-]*\/)?[a-zA-Z0-9~][a-zA-Z0-9_.~-]*/) != nil
+        else { return nil }
+        return Self(short: "npm:\(name)", backends: ["npm:\(name)"], aliases: nil, description: nil)
+    }
+
+    static func available(in scope: MiseScope, registry: [Self], tools: [MiseTool]) -> [Self]
+    {
+        var seen: Set<String> = Set(tools.map(\.name))
+        if scope == .npm
+        {
+            return registry.flatMap(\.backends).filter { $0.hasPrefix("npm:") && seen.insert($0).inserted }
+                .compactMap(MiseRegistryEntry.npmPackage)
+                .sorted { $0.short.localizedStandardCompare($1.short) == .orderedAscending }
+        }
+        return registry.filter { entry in
+            !seen.contains(entry.short) && !(entry.aliases ?? []).contains(where: seen.contains)
+        }
+    }
+
+    func matches(_ query: String) -> Bool
+    {
+        query.isEmpty || short.localizedCaseInsensitiveContains(query)
+            || aliases?.contains { $0.localizedCaseInsensitiveContains(query) } == true
+            || backends.contains { $0.localizedCaseInsensitiveContains(query) }
+            || description?.localizedCaseInsensitiveContains(query) == true
+    }
 }

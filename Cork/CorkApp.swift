@@ -33,6 +33,8 @@ struct CorkApp: App
 
     @State var brewPackagesTracker: BrewPackagesTracker = .init()
     @State var tapTracker: TapTracker = .init()
+    @State private var miseManager: MiseManager = .init()
+    @State private var showingManagerHome: Bool = true
 
     @State var cachedDownloadsTracker: CachedDownloadsTracker = .init()
 
@@ -79,7 +81,7 @@ struct CorkApp: App
     {
         Window("Main Window", id: .mainWindowID)
         {
-            ContentView()
+            ContentView(showingHome: $showingManagerHome)
                 .preferredColorScheme(appearance.setting)
                 .sheet(isPresented: !$hasFinishedOnboarding, onDismiss: {
                     hasFinishedOnboarding = true
@@ -276,6 +278,13 @@ struct CorkApp: App
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                 }
 
+                CommandMenu("npm")
+                {
+                    Button { openWindow(id: .npmWindowID) } label: {
+                        Label("npm.menu.open-window", systemImage: "shippingbox")
+                    }
+                }
+
                 CommandMenu("navigation.menu.maintenance")
                 {
                     maintenanceMenuBarSection
@@ -301,7 +310,15 @@ struct CorkApp: App
 
         Window("mise.window.title", id: .miseWindowID)
         {
-            MiseWindowView()
+            MiseWindowView(scope: .mise, miseManager: miseManager, showingHome: $showingManagerHome)
+                .preferredColorScheme(appearance.setting)
+        }
+        .windowToolbarStyle(.unifiedCompact)
+        .defaultSize(width: 900, height: 600)
+
+        Window("npm", id: .npmWindowID)
+        {
+            MiseWindowView(scope: .npm, miseManager: miseManager, showingHome: $showingManagerHome)
                 .preferredColorScheme(appearance.setting)
         }
         .windowToolbarStyle(.unifiedCompact)
@@ -379,7 +396,12 @@ struct CorkApp: App
         }
     }
 
-    // MARK: - Menu Bar ViewBuilders
+}
+
+// MARK: - Menu Bar ViewBuilders
+
+extension CorkApp
+{
 
     @ViewBuilder
     var aboutMenuBarSection: some View
@@ -472,11 +494,22 @@ struct CorkApp: App
     {
         Button
         {
+            showingManagerHome = true
+            openWindow(id: .mainWindowID)
+        } label: {
+            Label("manager.home.title", systemImage: "house")
+        }
+        .keyboardShortcut("0", modifiers: .command)
+
+        Button
+        {
+            showingManagerHome = false
+            openWindow(id: .mainWindowID)
             navigationManager.dismissScreen()
         } label: {
             Label("action.go-to-status-page.menu-bar", systemImage: "house")
         }
-        .disabled(!navigationManager.isAnyScreenOpened)
+        .disabled(!showingManagerHome && !navigationManager.isAnyScreenOpened)
         Divider()
     }
 

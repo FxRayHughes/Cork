@@ -13,7 +13,11 @@ struct MiseOverviewView: View
 {
     @Environment(MiseManager.self) private var miseManager: MiseManager
 
+    let scope: MiseScope
     @Binding var selectedToolName: String?
+
+    private var tools: [MiseTool] { miseManager.tools(in: scope) }
+    private var updatableTools: [MiseTool] { tools.filter(\.hasAnyUpdate) }
 
     @State private var isConfirmingPrune: Bool = false
 
@@ -23,8 +27,9 @@ struct MiseOverviewView: View
         {
             Section
             {
-                LabeledContent("mise.overview.tool-count", value: "\(miseManager.tools.count)")
-                LabeledContent("mise.overview.version-count", value: "\(miseManager.tools.reduce(0) { $0 + $1.versions.count })")
+                if scope == .npm { Text("npm.overview.description").foregroundStyle(.secondary) }
+                LabeledContent("mise.overview.tool-count", value: "\(tools.count)")
+                LabeledContent("mise.overview.version-count", value: "\(tools.reduce(0) { $0 + $1.versions.count })")
 
                 if let miseVersion = miseManager.miseVersion
                 {
@@ -40,7 +45,7 @@ struct MiseOverviewView: View
                     }
                 }
             } header: {
-                Text("mise.overview.title")
+                (scope == .npm ? Text("npm") : Text("mise.overview.title"))
                     .font(.title)
             }
 
@@ -51,14 +56,14 @@ struct MiseOverviewView: View
                     Label("mise.overview.update-check-failed", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
-                else if miseManager.updatableTools.isEmpty
+                else if updatableTools.isEmpty
                 {
                     Label("mise.overview.all-up-to-date", systemImage: "checkmark.seal")
                         .foregroundStyle(.green)
                 }
                 else
                 {
-                    ForEach(miseManager.updatableTools)
+                    ForEach(updatableTools)
                     { tool in
                         Button
                         {
@@ -85,57 +90,64 @@ struct MiseOverviewView: View
 
                         Button("mise.action.upgrade-all")
                         {
-                            Task { await miseManager.upgradeAll() }
+                            Task { await miseManager.upgradeAll(in: scope) }
                         }
-                        .disabled(miseManager.isRunningAction || !miseManager.tools.contains(where: \.hasUpdateWithinRange))
+                        .disabled(miseManager.isRunningAction || !tools.contains(where: \.hasUpdateWithinRange))
                     }
                 }
             }
 
-            MiseDownloadSettingsSection()
-
-            Section("mise.overview.maintenance")
+            if scope == .mise
             {
-                HStack
-                {
-                    VStack(alignment: .leading)
-                    {
-                        Text("mise.action.prune")
-                        Text("mise.action.prune.explanation")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button("mise.action.prune.button")
-                    {
-                        isConfirmingPrune = true
-                    }
-                    .disabled(miseManager.isRunningAction)
-                }
-
-                HStack
-                {
-                    VStack(alignment: .leading)
-                    {
-                        Text("mise.action.open-global-config")
-                        Text(miseManager.globalConfigURL.path)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-
-                    Spacer()
-
-                    Button("mise.action.open")
-                    {
-                        miseManager.openConfig(at: nil)
-                    }
-                }
+                MiseDownloadSettingsSection()
+                maintenance
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var maintenance: some View
+    {
+        Section("mise.overview.maintenance")
+        {
+            HStack
+            {
+                VStack(alignment: .leading)
+                {
+                    Text("mise.action.prune")
+                    Text("mise.action.prune.explanation")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button("mise.action.prune.button")
+                {
+                    isConfirmingPrune = true
+                }
+                .disabled(miseManager.isRunningAction || tools.isEmpty)
+            }
+
+            HStack
+            {
+                VStack(alignment: .leading)
+                {
+                    Text("mise.action.open-global-config")
+                    Text(miseManager.globalConfigURL.path)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+
+                Spacer()
+
+                Button("mise.action.open")
+                {
+                    miseManager.openConfig(at: nil)
+                }
+            }
+        }
         .confirmationDialog("mise.action.prune.confirm.title", isPresented: $isConfirmingPrune)
         {
             Button("mise.action.prune.button", role: .destructive)
@@ -249,6 +261,16 @@ struct MiseToolDetailView: View
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
+                    }
+                }
+            }
+
+            if tool.backend == "npm", NpmTransfer.supports(tool.displayName), let active = tool.activeVersions.first
+            {
+                ForEach(miseManager.nodes) { inventory in
+                    if inventory.packages != nil
+                    {
+                        NpmMoveSection(request: NpmTransfer(name: tool.displayName, version: active.version, node: inventory.node, toShared: false))
                     }
                 }
             }

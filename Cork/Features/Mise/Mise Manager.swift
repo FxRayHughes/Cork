@@ -26,6 +26,12 @@ final class MiseManager
 
     private(set) var state: LoadingState = .idle
     private(set) var tools: [MiseTool] = .init()
+    private var registry: [MiseRegistryEntry] = []
+    private(set) var available: [MiseScope: [MiseRegistryEntry]] = [:]
+    private(set) var registryFailed: Bool = false
+    private(set) var nodes: [NodeInventory] = []
+    var npmOpened: Bool = false
+    private(set) var npmDestination: String?
     private(set) var miseExecutable: URL?
     private(set) var miseVersion: String?
     private(set) var isRefreshing: Bool = false
@@ -61,16 +67,16 @@ final class MiseManager
     private(set) var actionOutput: MiseOutputParser = .init()
     private(set) var actionStartedAt: Date?
     private(set) var actionFinishedAt: Date?
-    var isShowingActionLog: Bool = false
+    var logScope: MiseScope?
 
     var isRunningAction: Bool
     {
         return runningActionTitle != nil
     }
 
-    var updatableTools: [MiseTool]
+    func tools(in scope: MiseScope) -> [MiseTool]
     {
-        return tools.filter(\.hasAnyUpdate)
+        tools.filter { MiseScope(toolName: $0.name) == scope }
     }
 
     var globalConfigURL: URL
@@ -83,6 +89,7 @@ final class MiseManager
 
     func load() async
     {
+        guard !isRefreshing, !isRunningAction else { return }
         lastLoadedAt = .now
 
         if tools.isEmpty
@@ -162,7 +169,33 @@ final class MiseManager
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
+        let catalog: MiseCommandResult = await MiseCommandRunner.run(executable: executable, arguments: ["registry", "--hide-aliased", "--json"], environment: environment)
+        if catalog.succeeded, let entries = try? decoder.decode([MiseRegistryEntry].self, from: Data(catalog.standardOutput.utf8))
+        {
+            registry = entries.sorted { $0.short.localizedStandardCompare($1.short) == .orderedAscending }
+            registryFailed = false
+        }
+        else
+        {
+            registryFailed = true
+        }
+        for scope in [MiseScope.mise, .npm]
+        {
+            available[scope] = MiseRegistryEntry.available(in: scope, registry: registry, tools: tools)
+        }
+        if npmOpened { await loadNodes(environment: environment) }
         state = .loaded
+    }
+
+    private func loadNodes(environment: [String: String]) async
+    {
+        var inventories: [NodeInventory] = []
+        for node in tools.first(where: { $0.name == "node" || $0.name == "nodejs" })?.versions ?? []
+            where node.installed && node.installPath.hasPrefix("/")
+        {
+            inventories.append(await NodeInventory.read(node, environment: environment))
+        }
+        nodes = inventories
     }
 
     // MARK: - Actions
@@ -176,9 +209,17 @@ final class MiseManager
         await runAction(title: title, arguments: bump ? ["upgrade", "--bump", tool.name] : ["upgrade", tool.name])
     }
 
-    func upgradeAll() async
+    func upgradeAll(in scope: MiseScope) async
     {
-        await runAction(title: String(localized: "mise.task.upgrade-all"), arguments: ["upgrade"])
+        let names: [String] = tools(in: scope).filter(\.hasUpdateWithinRange).map(\.name)
+        guard !names.isEmpty else { return }
+        await runAction(title: String(localized: "mise.task.upgrade-all"), arguments: ["upgrade"] + names)
+    }
+
+    func installGlobal(_ entry: MiseRegistryEntry, version: String) async
+    {
+        let target: String = "\(entry.short)@\(version)"
+        await runAction(title: String(localized: "mise.task.install-\(target)"), arguments: ["use", "--global", target])
     }
 
     func install(_ tool: MiseTool, version: MiseInstalledVersion) async
@@ -199,7 +240,9 @@ final class MiseManager
 
     func prune() async
     {
-        await runAction(title: String(localized: "mise.task.prune"), arguments: ["prune", "--yes"])
+        let names: [String] = tools(in: .mise).map(\.name)
+        guard !names.isEmpty else { return }
+        await runAction(title: String(localized: "mise.task.prune"), arguments: ["prune", "--yes"] + names)
     }
 
     /// Make this version the one in use, by writing it into the config file the tool is already set in
@@ -244,9 +287,20 @@ final class MiseManager
         NSWorkspace.shared.open(configURL)
     }
 
-    private func runAction(title: String, arguments: [String]) async
+    func transfer(_ request: NpmTransfer) async
     {
-        guard !isRunningAction, let executable = miseExecutable
+        guard !isRunningAction, !isRefreshing, miseExecutable != nil else { return }
+        npmDestination = nil
+        await runAction(title: request.title, arguments: [request.tool], transfer: request)
+        if !lastActionFailed
+        {
+            npmDestination = request.toShared ? request.tool : request.node.installPath + ":" + request.name
+        }
+    }
+
+    private func runAction(title: String, arguments: [String], transfer: NpmTransfer? = nil) async
+    {
+        guard !isRunningAction, !isRefreshing, let executable = miseExecutable
         else
         {
             return
@@ -255,11 +309,11 @@ final class MiseManager
         runningActionTitle = title
         lastActionTitle = title
         lastActionFailed = false
-        lastActionCommand = "mise \(arguments.joined(separator: " "))"
+        lastActionCommand = transfer?.title ?? "mise \(arguments.joined(separator: " "))"
         actionOutput = .init()
         actionStartedAt = .now
         actionFinishedAt = nil
-        isShowingActionLog = true
+        logScope = MiseScope(toolName: arguments.last ?? "")
 
         let environment: [String: String] = await MiseEnvironment.build()
 
@@ -267,13 +321,21 @@ final class MiseManager
 
         let runTask: Task<MiseCommandResult, Never> = Task.detached
         {
+            defer { outputContinuation.finish() }
+            if let transfer
+            {
+                let success: Bool = await transfer.execute(mise: executable, environment: environment) { line in
+                    outputContinuation.yield((line + "\n", false))
+                }
+                if !success { outputContinuation.yield((String(localized: "npm.transfer.failed") + "\n", true)) }
+                return MiseCommandResult(exitCode: success ? 0 : 1, standardOutput: "", standardError: "")
+            }
             let result: MiseCommandResult = await MiseCommandRunner.run(
                 executable: executable,
                 arguments: arguments,
                 environment: environment,
                 onOutput: { chunk, isError in outputContinuation.yield((chunk, isError)) }
             )
-            outputContinuation.finish()
             return result
         }
 

@@ -15,8 +15,78 @@ import Defaults
 import FactoryKit
 import SwiftUI
 
+private struct ManagerHomeView: View
+{
+    @Binding var showingHome: Bool
+    @Environment(\.openWindow) private var openWindow: OpenWindowAction
+
+    var body: some View
+    {
+        ScrollView
+        {
+            VStack(alignment: .leading, spacing: 12)
+            {
+                HStack(spacing: 14)
+                {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 4)
+                    {
+                        Text("app-name").font(.largeTitle.bold())
+                        Text("manager.home.choose").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.bottom, 16)
+
+                manager("Homebrew", "manager.home.brew", "shippingbox.fill", .orange)
+                {
+                    showingHome = false
+                }
+                manager("mise", "manager.home.mise", "hammer.fill", .blue)
+                {
+                    openWindow(id: .miseWindowID)
+                }
+                manager("npm", "manager.home.npm", "terminal.fill", .red)
+                {
+                    openWindow(id: .npmWindowID)
+                }
+            }
+            .frame(maxWidth: 510)
+            .padding(40)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(minWidth: 560, minHeight: 460)
+        .navigationTitle("manager.home.title")
+    }
+
+    private func manager(_ name: String, _ detail: LocalizedStringKey, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View
+    {
+        Button(action: action)
+        {
+            HStack(spacing: 16)
+            {
+                Image(systemName: icon)
+                    .font(.title2).foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 4)
+                {
+                    Text(name).font(.title3.bold())
+                    Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
 struct ContentView: View, Sendable
 {
+    @Binding var showingHome: Bool
     @Default(.sortPackagesBy) var sortPackagesBy: PackageSortingOptions
     @Default(.allowBrewAnalytics) var allowBrewAnalytics: Bool
 
@@ -104,6 +174,34 @@ struct ContentView: View, Sendable
 
     var body: some View
     {
+        Group
+        {
+            if showingHome
+            {
+                ManagerHomeView(showingHome: $showingHome)
+            }
+            else
+            {
+                homebrewView
+            }
+        }
+        .onChange(of: navigationManager.openedScreen) { _, screen in
+            if screen != nil { showingHome = false }
+        }
+        .basicsSetup(of: self)
+        .packageLoadingTask(of: self)
+        .tapLoadingTask(of: self)
+        .analyticsSetupTask(of: self)
+        .cachedDownloadsCalculationTask(of: self)
+        .onChanges(boundToView: self)
+        .sheets(of: self)
+        .alerts(of: self)
+        .confirmationDialogs(of: self)
+        .topPackagesLoadingTask(of: self)
+    }
+
+    private var homebrewView: some View
+    {
         NavigationSplitView(columnVisibility: self.$columnVisibility)
         {
             SidebarView()
@@ -125,6 +223,14 @@ struct ContentView: View, Sendable
             }
             .toolbar(id: "PackageActions")
             {
+                ToolbarItem(id: "managerHome", placement: .navigation)
+                {
+                    Button { showingHome = true } label: {
+                        Label("manager.home.title", systemImage: "house")
+                    }
+                    .help("manager.home.title")
+                }
+
                 ToolbarItem(id: "updatePackages", placement: .primaryAction)
                 {
                     CheckForOutdatedPackagesButton()
@@ -162,20 +268,18 @@ struct ContentView: View, Sendable
                 {
                     self.manageMiseButton
                 }
+
+                ToolbarItem(id: "manageNpm", placement: .primaryAction)
+                {
+                    Button { openWindow(id: .npmWindowID) } label: {
+                        Label("npm.menu.open-window", systemImage: "shippingbox")
+                    }
+                    .help("npm.menu.open-window")
+                }
             }
         }
         .navigationTitle("app-name")
         .navigationSubtitle("navigation.installed-packages.count-\(self.brewPackagesTracker.numberOfInstalledPackages)")
-        .basicsSetup(of: self)
-        .packageLoadingTask(of: self)
-        .tapLoadingTask(of: self)
-        .analyticsSetupTask(of: self)
-        .cachedDownloadsCalculationTask(of: self)
-        .onChanges(boundToView: self)
-        .sheets(of: self)
-        .alerts(of: self)
-        .confirmationDialogs(of: self)
-        .topPackagesLoadingTask(of: self)
     }
 }
 

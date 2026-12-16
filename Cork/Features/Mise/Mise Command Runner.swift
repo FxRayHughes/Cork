@@ -146,6 +146,120 @@ enum MiseCommandRunner
     }
 }
 
+struct NodeInventory: Identifiable, Sendable
+{
+    let node: MiseInstalledVersion
+    let packages: [String: String]?
+    var id: String { node.installPath }
+
+    private struct Listing: Decodable
+    {
+        struct Dependency: Decodable
+        {
+            let version: String?
+            let link: Bool?
+        }
+        let dependencies: [String: Dependency]?
+    }
+
+    static func read(_ node: MiseInstalledVersion, environment: [String: String]) async -> Self
+    {
+        let result: MiseCommandResult = await run(node, ["ls", "--depth=0", "--json"], environment: environment)
+        guard result.succeeded, let listing = try? JSONDecoder().decode(Listing.self, from: Data(result.standardOutput.utf8))
+        else { return Self(node: node, packages: nil) }
+        var packages: [String: String] = [:]
+        for (name, dependency) in listing.dependencies ?? [:] where dependency.link != true
+        {
+            guard let version = dependency.version, MiseRegistryEntry.npmPackage(name)?.displayName == name else { continue }
+            packages[name] = version
+        }
+        return Self(node: node, packages: packages)
+    }
+
+    static func run(_ node: MiseInstalledVersion, _ arguments: [String], environment: [String: String]) async -> MiseCommandResult
+    {
+        let bin: String = node.installPath + "/bin"
+        var env: [String: String] = environment
+        env["PATH"] = bin + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        return await MiseCommandRunner.run(executable: URL(fileURLWithPath: bin + "/npm"),
+            arguments: arguments + ["--global", "--prefix", node.installPath], environment: env)
+    }
+}
+
+struct NpmTransfer: Sendable
+{
+    let name: String
+    let version: String
+    let node: MiseInstalledVersion
+    let toShared: Bool
+
+    var tool: String { "npm:" + name }
+    var title: String { "\(name)@\(version) → " + (toShared ? "mise" : "Node \(node.version)") }
+
+    static func supports(_ name: String) -> Bool
+    {
+        !["npm", "corepack", "node"].contains(name.lowercased()) && MiseRegistryEntry.npmPackage(name)?.displayName == name
+    }
+
+    func execute(mise: URL, environment: [String: String], report: @Sendable (String) -> Void) async -> Bool
+    {
+        func sharedVersions() async -> [MiseInstalledVersion]?
+        {
+            let result: MiseCommandResult = await MiseCommandRunner.run(executable: mise, arguments: ["ls", "--global", "--json"], environment: environment)
+            guard result.succeeded, let list = try? JSONDecoder().decode([String: [MiseInstalledVersion]].self, from: Data(result.standardOutput.utf8))
+            else { return nil }
+            return list[tool] ?? []
+        }
+
+        func localPackages() async -> [String: String]?
+        {
+            await NodeInventory.read(node, environment: environment).packages
+        }
+
+        func change(_ args: [String], usingMise: Bool) async -> Bool
+        {
+            report((usingMise ? "mise " : "npm -g --prefix \(node.installPath) ") + args.joined(separator: " "))
+            let result: MiseCommandResult = usingMise
+                ? await MiseCommandRunner.run(executable: mise, arguments: args, environment: environment)
+                : await NodeInventory.run(node, args, environment: environment)
+            report(result.standardOutput + result.standardError)
+            return result.succeeded
+        }
+
+        func matches(_ versions: [MiseInstalledVersion]?) -> Bool
+        {
+            guard let versions, versions.count == 1, let item = versions.first else { return false }
+            return item.version == version && item.active && item.installed
+        }
+
+        guard Self.supports(name), version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?/) != nil,
+              node.installPath.hasPrefix("/"), let local = await localPackages(), let shared = await sharedVersions()
+        else { return false }
+        let folder: String = node.installPath + "/lib/node_modules/" + name
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: folder)) == nil else { return false }
+        if toShared
+        {
+            guard local[name] == version, shared.isEmpty || matches(shared) else { return false }
+            if shared.isEmpty, !(await change(["use", "--global", "--pin", "\(tool)@\(version)"], usingMise: true)) { return false }
+            guard matches(await sharedVersions()), await localPackages()?[name] == version,
+                  await change(["uninstall", name], usingMise: false), let after = await localPackages()
+            else { return false }
+            return after[name] == nil
+        }
+
+        guard matches(shared) else { return false }
+        if local[name] == nil
+        {
+            guard !FileManager.default.fileExists(atPath: folder),
+                  await change(["install", "\(name)@\(version)"], usingMise: false) else { return false }
+        }
+        guard await localPackages()?[name] == version, matches(await sharedVersions()),
+              await change(["unuse", "--global", "--no-prune", tool], usingMise: true), let after = await sharedVersions()
+        else { return false }
+        return after.isEmpty
+    }
+}
+
 enum MiseEnvironment
 {
     /// The user's login-shell environment, with mirror/proxy routing applied and no interactive prompts
